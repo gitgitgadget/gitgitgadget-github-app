@@ -38,6 +38,7 @@ const gitHubAPIRequestAsApp = async (context, requestMethod, requestPath, body) 
         body,
         {
             Authorization: `Bearer ${token}`,
+            'X-GitHub-Api-Version': '2026-03-10',
         }
     )
 }
