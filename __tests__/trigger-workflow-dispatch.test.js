@@ -65,8 +65,7 @@ test('use workflow run details returned by the dispatch', async () => {
     expect(mockHTTPSRequest).toHaveBeenCalledTimes(1)
     expect(mockHTTPSRequest.mock.calls[0][4]).toEqual({
         ref: 'HEAD',
-        inputs: { abc: 123 },
-        return_run_details: true
+        inputs: { abc: 123 }
     })
 })
 
@@ -79,8 +78,7 @@ test('fall back to waiting for the workflow run', async () => {
     })
     expect(mockHTTPSRequest.mock.calls[0][4]).toEqual({
         ref: 'HEAD',
-        inputs: { abc: 123 },
-        return_run_details: true
+        inputs: { abc: 123 }
     })
 })
 
