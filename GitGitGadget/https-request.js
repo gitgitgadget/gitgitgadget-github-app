@@ -1,15 +1,15 @@
 const gently = require('./gently')
 
-const httpsRequest = async (context, hostname, method, requestPath, body, headers) => {
+const httpsRequest = async (context, hostname, method, requestPath, body, headers, responseType = 'json', timeout = 0) => {
     headers = {
         'User-Agent': 'GitForWindowsHelper/0.0',
         Accept: 'application/json',
         ...headers || {}
     }
-    if (body) {
-        if (typeof body === 'object') body = JSON.stringify(body)
-        headers['Content-Type'] = 'application/json'
-        headers['Content-Length'] = body.length
+    if (body !== undefined && body !== null) {
+        if (typeof body === 'object' && !Buffer.isBuffer(body)) body = JSON.stringify(body)
+        headers['Content-Type'] = headers['Content-Type'] || 'application/json'
+        headers['Content-Length'] = typeof body === 'string' ? Buffer.byteLength(body) : body.length
     }
     const options = {
         port: 443,
@@ -24,17 +24,21 @@ const httpsRequest = async (context, hostname, method, requestPath, body, header
             const req = https.request(options, res => {
                 res.on('error', e => reject(e))
 
-                if (res.statusCode === 204) resolve({
-                    statusCode: res.statusCode,
-                    statusMessage: res.statusMessage,
-                    headers: res.headers
-                })
+                if (res.statusCode === 204) {
+                    resolve({
+                        statusCode: res.statusCode,
+                        statusMessage: res.statusMessage,
+                        headers: res.headers
+                    })
+                    return
+                }
 
                 const chunks = []
                 res.on('data', data => chunks.push(data))
                 res.on('end', () => {
-                    const json = Buffer.concat(chunks).toString('utf-8')
+                    const response = Buffer.concat(chunks)
                     if (res.statusCode > 299) {
+                        const json = response.toString('utf-8')
                         reject({
                             statusCode: res.statusCode,
                             statusMessage: res.statusMessage,
@@ -45,14 +49,24 @@ const httpsRequest = async (context, hostname, method, requestPath, body, header
                         })
                         return
                     }
+                    if (responseType === 'buffer') {
+                        resolve(response)
+                        return
+                    }
+                    const text = response.toString('utf-8')
+                    if (responseType === 'text') {
+                        resolve(text)
+                        return
+                    }
                     try {
-                        resolve(JSON.parse(json))
+                        resolve(JSON.parse(text))
                     } catch (e) {
-                        reject(`Invalid JSON: ${json}`)
+                        reject(`Invalid JSON: ${text}`)
                     }
                 })
             })
             req.on('error', err => reject(err))
+            if (timeout) req.setTimeout(timeout, () => req.destroy(new Error(`Timed out requesting ${requestPath}`)))
             if (body) req.write(body)
             req.end()
         } catch (e) {
@@ -60,6 +74,9 @@ const httpsRequest = async (context, hostname, method, requestPath, body, header
         }
     })
 }
+
+const httpsRequestBuffer = (context, hostname, method, requestPath, body, headers, timeout = 30_000) =>
+    httpsRequest(context, hostname, method, requestPath, body, headers, 'buffer', timeout)
 
 const doesURLReturn404 = async url => {
     const match = url.match(/^https:\/\/([^/]+?)(:\d+)?(\/.*)?$/)
@@ -84,5 +101,6 @@ const doesURLReturn404 = async url => {
 
 module.exports = {
     httpsRequest,
+    httpsRequestBuffer,
     doesURLReturn404
 }
