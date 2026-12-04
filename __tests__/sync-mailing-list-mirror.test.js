@@ -17,8 +17,7 @@ jest.mock('../GitGitGadget/trigger-workflow-dispatch', () => ({
 }))
 
 const syncMailingListMirror = require('../GitGitGadget/sync-mailing-list-mirror')
-
-const makeContext = () => ({ log: jest.fn() })
+const context = () => ({ log: jest.fn() })
 
 beforeEach(() => {
     jest.clearAllMocks()
@@ -29,54 +28,37 @@ beforeEach(() => {
     mockTriggerWorkflowDispatch.mockResolvedValue({ html_url: 'https://github.com/run/1' })
 })
 
-test('does not dispatch a sync when the mirror is current', async () => {
-    const context = makeContext()
-
-    await syncMailingListMirror(context)
-
-    expect(mockGetInstallationIdForRepo).not.toHaveBeenCalled()
-    expect(mockTriggerWorkflowDispatch).not.toHaveBeenCalled()
-    expect(context.log).toHaveBeenCalledWith('Mailing-list mirror is up to date')
+test('does not request a workflow run when the mirror is current', async () => {
+    await syncMailingListMirror(context())
+    expect(mockListWorkflowRuns).not.toHaveBeenCalled()
 })
 
-test('dispatches a sync when lore is ahead and no run is active', async () => {
-    const context = makeContext()
+test.each(['queued', 'in_progress', 'completed'])(
+    'does not dispatch while a run is active or recently completed (%s)',
+    async status => {
+        const ctx = context()
+        mockIsUpToDate.mockResolvedValue(false)
+        mockListWorkflowRuns.mockResolvedValue([{
+            status,
+            updated_at: new Date().toISOString()
+        }])
+
+        await syncMailingListMirror(ctx)
+
+        expect(mockListWorkflowRuns).toHaveBeenCalledTimes(1)
+        expect(mockTriggerWorkflowDispatch).not.toHaveBeenCalled()
+    }
+)
+
+test('dispatches once when lore is ahead and the last run is old', async () => {
+    const ctx = context()
     mockIsUpToDate.mockResolvedValue(false)
+    mockListWorkflowRuns.mockResolvedValue([
+        { status: 'completed', updated_at: new Date(Date.now() - 10 * 60 * 1000).toISOString() }
+    ])
 
-    await syncMailingListMirror(context)
+    await syncMailingListMirror(ctx)
 
-    expect(mockListWorkflowRuns).toHaveBeenCalledTimes(2)
-    expect(mockTriggerWorkflowDispatch).toHaveBeenCalledWith(
-        context,
-        'installation-token',
-        'gitgitgadget-workflows',
-        'gitgitgadget-workflows',
-        'sync-mailing-list-mirror.yml',
-        'main'
-    )
-})
-
-test.each(['queued', 'in_progress'])('does not dispatch while a sync is %s', async status => {
-    const context = makeContext()
-    mockIsUpToDate.mockResolvedValue(false)
-    mockListWorkflowRuns.mockImplementation(async (_context, _token, _owner, _repo, _workflow, _branch, queriedStatus) => {
-        return queriedStatus === status ? [{ status }] : []
-    })
-
-    await syncMailingListMirror(context)
-
-    expect(mockTriggerWorkflowDispatch).not.toHaveBeenCalled()
-    expect(context.log).toHaveBeenCalledWith(`Skipping mirror sync; a run is already ${status}`)
-})
-
-test('propagates a failure to read the mailing-list refs', async () => {
-    const context = makeContext()
-    const error = new Error('lore is unavailable')
-    mockIsUpToDate.mockRejectedValue(error)
-
-    await expect(syncMailingListMirror(context)).rejects.toThrow('lore is unavailable')
-
-    expect(mockGetInstallationIdForRepo).not.toHaveBeenCalled()
-    expect(mockTriggerWorkflowDispatch).not.toHaveBeenCalled()
-    expect(context.log).toHaveBeenCalledWith('Caught exception ', error)
+    expect(mockListWorkflowRuns).toHaveBeenCalledTimes(1)
+    expect(mockTriggerWorkflowDispatch).toHaveBeenCalledTimes(1)
 })

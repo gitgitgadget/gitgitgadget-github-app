@@ -47,7 +47,7 @@ You can also run/debug it via VS Code, there is a default configuration called "
 
 ### Keeping the mailing-list mirror current
 
-The `sync-mailing-list-mirror` timer checks lore.kernel.org and the GitHub mirror once a minute. It dispatches the existing mirror workflow only when their advertised refs differ and skips the dispatch while another mirror run is queued or running. The workflow's five-minute schedule remains as a fallback.
+The `sync-mailing-list-mirror` timer checks lore.kernel.org and the GitHub mirror every five minutes. It dispatches the existing mirror workflow only when their advertised refs differ, skips the dispatch while another mirror run is queued or running, and waits five minutes after a completed run before dispatching again. The workflow's five-minute schedule remains as a fallback.
 
 The timer uses the existing `AzureWebJobsStorage` setting for its schedule and lock. Delivery time still depends on lore.kernel.org publishing the message and Azure running the timer.
 
